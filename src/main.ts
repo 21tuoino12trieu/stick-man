@@ -1,5 +1,6 @@
 import { setupTheme, type Palette } from './platform/theme';
-import './style.css';
+import './themes.css';
+import { isLiveMode } from './live/markup';
 import { createGame, snapshot, step } from './simulation/state';
 import type { GameState } from './simulation/types';
 import type { ControlEvent } from './simulation/events';
@@ -22,6 +23,16 @@ import { PROFILES, loadCpuSettings, saveCpuSettings, type Difficulty } from './a
 import { neutralInput } from './input/types';
 
 async function main(): Promise<void> {
+  if (isLiveMode(window.location.search)) {
+    const { startLiveMode } = await import('./live/runtime');
+    await startLiveMode();
+    return;
+  }
+  await import('./style.css');
+  await startOriginalMode();
+}
+
+async function startOriginalMode(): Promise<void> {
   document.querySelector<HTMLDivElement>('#app')!.innerHTML = markup;
   const element = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
   const button = (id: string): HTMLButtonElement => element<HTMLButtonElement>(id);
