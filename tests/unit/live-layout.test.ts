@@ -14,16 +14,20 @@ import { sampleDepths } from '../../src/render/depth';
 import { createGame, snapshot } from '../../src/simulation/state';
 import { createDynamicCamera, LIVE_ARENA_HEIGHT, LIVE_ARENA_WIDTH, type DynamicCameraState } from '../../src/live/camera';
 import {
+  buildLiveMarkup,
   formatCountdownText,
   formatMatchLabel,
   formatRoundLabel,
   formatSummaryWinner,
   isLiveMode,
+  isTestMode,
   liveMarkup,
   parseLiveOptions,
   resolveLiveOptions,
+  simulatorMarkup,
 } from '../../src/live/markup';
 import { renderLive } from '../../src/live/render';
+import { LiveVfxEngine } from '../../src/live/vfx';
 
 type Point = number[];
 type Matrix = [number, number, number, number, number, number];
@@ -119,6 +123,7 @@ function matrixRecorder() {
 function proxyRecorder() {
   const log: string[] = [];
   const colors: string[] = [];
+  const alphaStack: number[] = [];
   let depth = 0;
   let alpha = 1;
   const gradient = () => ({
@@ -130,10 +135,12 @@ function proxyRecorder() {
   const target: Record<string, unknown> = {
     save: () => {
       depth++;
+      alphaStack.push(alpha);
       log.push('save');
     },
     restore: () => {
       depth--;
+      alpha = alphaStack.pop() ?? 1;
       log.push('restore');
     },
     createLinearGradient: gradient,
@@ -528,5 +535,145 @@ describe('live mode static hygiene & isolation contracts', () => {
     expect(mainSource).toContain('isLiveMode(window.location.search)');
     expect(mainSource).toContain("import('./live/runtime')");
     expect(mainSource).toContain("import('./style.css')");
+  });
+});
+
+describe('Phase 2 HUD, clean OBS mode, simulator markup, and VFX render integration', () => {
+  it('detects ?test=1 accurately via isTestMode', () => {
+    expect(isTestMode('?mode=live&test=1')).toBe(true);
+    expect(isTestMode('?test=1')).toBe(true);
+    expect(isTestMode('?mode=live')).toBe(false);
+    expect(isTestMode('?mode=live&test=0')).toBe(false);
+    expect(isTestMode('?mode=live&test=true')).toBe(false);
+    expect(isTestMode('')).toBe(false);
+  });
+
+  it('keeps clean OBS mode free of simulator controls and preserves shared energy & hidden super badges', () => {
+    const obsMarkup = buildLiveMarkup(false);
+    expect(obsMarkup).toBe(liveMarkup);
+    expect(obsMarkup).toContain('data-live-legend');
+    expect(obsMarkup).not.toContain('data-live-simulator');
+    expect(obsMarkup).not.toContain('data-sim-action');
+    expect(obsMarkup).not.toContain('data-sim-faction');
+
+    // Shared energy bar must never match E2E fighter HP selectors
+    expect(obsMarkup).toContain('data-live-energy-track');
+    expect(obsMarkup).toContain('aria-label="Thanh năng lượng chung"');
+    expect(obsMarkup).toContain('aria-valuemax="100"');
+    expect(obsMarkup).toContain('data-live-energy-fill');
+    expect(obsMarkup).toContain('data-live-energy-text');
+    const energyRow = obsMarkup.match(/<div class="live-energy-row">[\s\S]*?<\/div>\s*<section class="live-mvp-bar"/);
+    expect(energyRow).not.toBeNull();
+    expect(energyRow![0].toLowerCase()).not.toMatch(/máu|hp|leben|aria-valuemax="1000"|\.live-hp-fill|\.hp-fill/);
+
+    // Pre-mounted hidden Super Form badges inside .live-pips
+    expect(obsMarkup).toContain('data-live-super="0" hidden');
+    expect(obsMarkup).toContain('data-live-super="1" hidden');
+    expect(obsMarkup).toContain('data-live-super-name="0"');
+    expect(obsMarkup).toContain('data-live-super-name="1"');
+    expect(obsMarkup).toContain('data-live-super-time="0"');
+    expect(obsMarkup).toContain('data-live-super-time="1"');
+  });
+
+  it('mounts Vietnamese simulator panel in ?mode=live&test=1 with zero extra <canvas> elements', () => {
+    expect(simulatorMarkup).not.toMatch(/<canvas\b/i);
+
+    const testMarkup = buildLiveMarkup(true);
+    expect(testMarkup).toContain('data-live-simulator');
+    expect(testMarkup).not.toContain('data-live-legend');
+    expect(testMarkup.match(/<canvas\b/gi)).toHaveLength(1);
+
+    expect(testMarkup).toContain('data-sim-faction="blue"');
+    expect(testMarkup).toContain('data-sim-faction="red"');
+    for (const action of [
+      'comment-blue',
+      'comment-red',
+      'like-burst',
+      'like-full',
+      'small-combo',
+      'small-lightning',
+      'small-heal',
+      'medium-super',
+      'large-beam',
+      'large-meteor',
+      'beam-clash',
+      'toggle-mute',
+    ]) {
+      expect(testMarkup).toContain(`data-sim-action="${action}"`);
+    }
+  });
+
+  it('integrates LiveVfxEngine cleanly in renderLive with balanced state and Super Form afterimages', () => {
+    vi.stubGlobal('Path2D', RecordedPath);
+    const game = createGame();
+    game.frame = 2;
+    const before = snapshot(game);
+    const vfx = new LiveVfxEngine();
+    const r = proxyRecorder();
+
+    renderLive(
+      { getContext: () => r.ctx } as unknown as HTMLCanvasElement,
+      game,
+      before,
+      0,
+      palettes[1],
+      createDynamicCamera(),
+      [],
+      undefined,
+      'dojo',
+      {
+        engine: vfx,
+        superForms: [true, false],
+        speedBuffs: [false, true],
+        cinematic: {
+          kind: 'energy_beam',
+          phase: 'cut_in',
+          progress: 0.4,
+          faction: 'blue',
+          username: 'Khán giả VIP',
+          skillTitle: 'TIA NĂNG LƯỢNG',
+          clashBalance: 0,
+        },
+      },
+    );
+
+    expect(r.depth()).toBe(0);
+    expect(r.alpha()).toBe(1);
+    const joined = r.log.join('\n');
+    expect(joined).not.toMatch(/undefined|NaN|Infinity/);
+    expect(joined).toContain('fillText');
+    expect(game).toEqual(before);
+
+    // Ensure Super Form afterimage was recorded and renders on the subsequent pass
+    const secondPass = proxyRecorder();
+    renderLive(
+      { getContext: () => secondPass.ctx } as unknown as HTMLCanvasElement,
+      game,
+      before,
+      0,
+      palettes[1],
+      createDynamicCamera(),
+      [],
+      undefined,
+      'dojo',
+      {
+        engine: vfx,
+        superForms: [true, false],
+        speedBuffs: [false, false],
+        cinematic: null,
+      },
+    );
+    expect(secondPass.depth()).toBe(0);
+    expect(secondPass.alpha()).toBe(1);
+    expect(secondPass.log.join('\n')).toContain('globalCompositeOperation=lighter');
+  });
+
+  it('enforces reduced-motion and minimum 44px hit targets in live.css simulator styles', () => {
+    expect(liveCss).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(liveCss).toContain('min-height: 44px');
+    expect(liveCss).toContain(':focus-visible');
+    expect(liveCss).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(/i);
+    expect(renderSource).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(/i);
+    expect(renderSource).not.toMatch(/fillText|strokeText/);
   });
 });

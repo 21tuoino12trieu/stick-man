@@ -25,9 +25,20 @@ import {
 } from '../render/stages';
 import type { GameState } from '../simulation/types';
 import { LIVE_ARENA_HEIGHT, LIVE_ARENA_WIDTH, type DynamicCameraState } from './camera';
+import type { LiveCombatJuice } from './juice';
+import type { LiveVfxEngine, VfxCinematicView, VfxFighterSnapshot } from './vfx';
 
 const EDGE_FADE_WIDTH = 18;
 const ground = STAGE_VIEW.ground;
+
+export interface LiveVfxRenderParams {
+  engine: LiveVfxEngine;
+  juice?: LiveCombatJuice;
+  koImpactActive?: boolean;
+  superForms: [boolean, boolean];
+  speedBuffs: [boolean, boolean];
+  cinematic: VfxCinematicView | null;
+}
 
 export function renderLive(
   canvas: HTMLCanvasElement,
@@ -39,6 +50,7 @@ export function renderLive(
   hitLevels: (HitLevel | undefined)[] = [],
   koFrames?: number[],
   stage: StageId = DEFAULT_STAGE,
+  vfx?: LiveVfxRenderParams,
 ): void {
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = palette.arena;
@@ -119,6 +131,15 @@ export function renderLive(
     );
   }
 
+  if (vfx) {
+    vfx.engine.renderAfterimages(ctx, palette);
+  }
+
+  const snapshotsById: [VfxFighterSnapshot | undefined, VfxFighterSnapshot | undefined] = [
+    undefined,
+    undefined,
+  ];
+
   for (const { f, x, y, koTime, pose, facing } of drawOrder) {
     ctx.save();
     ctx.translate(x, y);
@@ -186,7 +207,49 @@ export function renderLive(
       }
     }
     ctx.restore();
+
+    if (vfx) {
+      const fighterId: 0 | 1 = f.id === 0 ? 0 : 1;
+      const isSuper = vfx.superForms[fighterId];
+      const isAttacking = f.state === 'Attack';
+
+      if (vfx.juice) {
+        vfx.juice.renderFighterScarf(ctx, fighterId, x, y, pose, facing, color, isSuper);
+        vfx.juice.renderFighterFlair(ctx, x, y, pose, facing, color, isAttacking, isSuper);
+      }
+
+      const fastStrike =
+        isAttacking &&
+        Boolean(f.moveId && (f.moveId.includes('Spin') || f.moveId.includes('Tornado') || f.moveId === 'Wirbel'));
+      if ((isSuper || fastStrike) && !frozen && game.frame % 2 === 0) {
+        vfx.engine.recordAfterimage(fighterId, x, y, facing, color, pose);
+      }
+      snapshotsById[fighterId] = {
+        id: fighterId,
+        worldX: x,
+        worldY: y,
+        facing,
+        color,
+        superForm: isSuper,
+        speedBuff: vfx.speedBuffs[fighterId],
+        pose,
+      };
+    }
+  }
+
+  if (vfx && snapshotsById[0] && snapshotsById[1]) {
+    vfx.engine.renderWorld(ctx, [snapshotsById[0], snapshotsById[1]], vfx.cinematic, palette);
+  }
+  if (vfx?.juice) {
+    vfx.juice.renderWorld(ctx, palette);
   }
 
   ctx.restore();
+
+  if (vfx?.juice) {
+    vfx.juice.renderScreen(ctx, Boolean(vfx.koImpactActive));
+  }
+  if (vfx) {
+    vfx.engine.renderScreen(ctx, vfx.cinematic, palette);
+  }
 }

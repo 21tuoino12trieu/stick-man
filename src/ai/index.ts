@@ -24,6 +24,9 @@ export class CpuPlayer {
     private factory: BrainFactory = (p,rng)=>new UtilityBrain(p,rng)) {
     this.profile=PROFILES[difficulty]; this.perception=new Perception(this.profile.reactionFrames); this.reset(1);
   }
+  setProfile(profile: CpuProfile): void {
+    this.profile=profile; this.perception=new Perception(profile.reactionFrames); this.reset(1);
+  }
   reset(seed: number): void {
     this.brain=this.factory(this.profile,new Rng(seed)); this.perception.reset(); this.controller.clear();
     this.lastFrame=-1;this.lastRound=0;this.lastDecision=-Infinity;this.pauseUntil=-Infinity;this.wasAttacking=false;this.event='';
