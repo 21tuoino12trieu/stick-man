@@ -28,6 +28,7 @@ import {
 import { createLiveMatchState, stepLiveMatchState, type LiveFaction } from './match-loop';
 import { renderLive } from './render';
 import { LiveSfxEngine } from './sfx';
+import { bindSimulatorControls } from './simulator';
 import {
   createSkillEngineState,
   dispatchInteraction,
@@ -47,7 +48,9 @@ import {
   triggerKoDrama,
 } from './hype';
 import { LiveCombatJuice } from './juice';
+import { isSkinId, type SkinId } from './skins';
 import { LiveVfxEngine, type VfxCinematicView, type VfxFighterSnapshot } from './vfx';
+import { LiveWeaponRenderer, WEAPON_IDS, isWeaponId, type WeaponId } from './weapons';
 
 const MAX_PENDING_INTERACTIONS = 64;
 
@@ -169,12 +172,15 @@ export async function startLiveMode(): Promise<void> {
   const feedback = new HitFeedback();
   feedback.reset(game);
   let currentStage: StageId = options.stage;
+  const currentSkins: [SkinId, SkinId] = ['goku', 'vegeta'];
+  let currentWeapons: [WeaponId, WeaponId] = ['none', 'none'];
   let camera = createDynamicCamera();
   const matchState = createLiveMatchState();
   const interactionStore = createInteractionStore();
   const skills = createSkillEngineState();
   const hype = createLiveHypeState(matchSeed());
   const juice = new LiveCombatJuice();
+  const weaponRenderer = new LiveWeaponRenderer();
   const vfx = new LiveVfxEngine();
   const sfx = new LiveSfxEngine();
   const pendingInteractions: InteractionAction[] = [];
@@ -198,6 +204,24 @@ export async function startLiveMode(): Promise<void> {
             break;
           case 'next_stage':
             currentStage = STAGE_IDS[(STAGE_IDS.indexOf(currentStage) + 1) % STAGE_IDS.length];
+            break;
+          case 'set_skin':
+            if (isSkinId(command.skin)) {
+              currentSkins[command.faction === 'blue' ? 0 : 1] = command.skin;
+            }
+            break;
+          case 'set_weapon':
+            if (isWeaponId(command.weapon)) {
+              currentWeapons[command.faction === 'blue' ? 0 : 1] = command.weapon;
+              weaponRenderer.reset();
+            }
+            break;
+          case 'next_weapons':
+            currentWeapons = [
+              WEAPON_IDS[(WEAPON_IDS.indexOf(currentWeapons[0]) + 1) % WEAPON_IDS.length],
+              WEAPON_IDS[(WEAPON_IDS.indexOf(currentWeapons[1]) + 1) % WEAPON_IDS.length],
+            ];
+            weaponRenderer.reset();
             break;
           case 'reset_match':
             adminResetPending = true;
@@ -257,174 +281,14 @@ export async function startLiveMode(): Promise<void> {
   }
 
   if (testMode) {
-    let simFaction: LiveFaction = 'blue';
-    const factionButtons = liveRoot.querySelectorAll<HTMLButtonElement>('[data-sim-faction]');
-    const updateFactionButtons = (): void => {
-      for (const btn of factionButtons) {
-        const active = btn.dataset.simFaction === simFaction;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
-      }
-    };
-
-    for (const btn of factionButtons) {
-      btn.addEventListener('click', () => {
-        sfx.unlock();
-        const target = btn.dataset.simFaction;
-        if (target === 'blue' || target === 'red') {
-          simFaction = target;
-          updateFactionButtons();
-        }
-      });
-    }
-
-    const muteBtn = liveRoot.querySelector<HTMLButtonElement>('[data-sim-action="toggle-mute"]');
-    const actionButtons = liveRoot.querySelectorAll<HTMLButtonElement>('[data-sim-action]');
-    for (const btn of actionButtons) {
-      btn.addEventListener('click', () => {
-        sfx.unlock();
-        const action = btn.dataset.simAction;
-        const targetName = simFaction === 'blue' ? 'Khán giả Xanh' : 'Khán giả Đỏ';
-
-        switch (action) {
-          case 'comment-blue':
-            enqueueTikTokEvent({
-              type: 'comment',
-              userId: 'sim-blue-fan',
-              username: 'Fan Phe Xanh',
-              text: '2',
-            });
-            break;
-          case 'comment-red':
-            enqueueTikTokEvent({
-              type: 'comment',
-              userId: 'sim-red-fan',
-              username: 'Fan Phe Đỏ',
-              text: '1',
-            });
-            break;
-          case 'like-burst':
-            enqueueTikTokEvent({
-              type: 'like',
-              userId: `sim-like-${simFaction}`,
-              username: targetName,
-              count: 13,
-              factionHint: simFaction,
-            });
-            break;
-          case 'like-full':
-            enqueueTikTokEvent({
-              type: 'like',
-              userId: `sim-like-${simFaction}`,
-              username: targetName,
-              count: 50,
-              factionHint: simFaction,
-            });
-            break;
-          case 'small-combo':
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: `sim-gift-${simFaction}`,
-              username: targetName,
-              giftId: 'rose',
-              giftName: 'Hoa hồng',
-              coins: 1,
-              factionHint: simFaction,
-              variantHint: 'revenge_combo',
-            });
-            break;
-          case 'small-lightning':
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: `sim-gift-${simFaction}`,
-              username: targetName,
-              giftId: 'lightning',
-              giftName: 'Sét đánh',
-              coins: 5,
-              factionHint: simFaction,
-              variantHint: 'lightning',
-            });
-            break;
-          case 'small-heal':
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: `sim-gift-${simFaction}`,
-              username: targetName,
-              giftId: 'heal',
-              giftName: 'Hồi máu',
-              coins: 5,
-              factionHint: simFaction,
-              variantHint: 'heal',
-            });
-            break;
-          case 'medium-super':
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: `sim-super-${simFaction}`,
-              username: simFaction === 'blue' ? 'Siêu Sao Xanh' : 'Siêu Sao Đỏ',
-              giftId: 'super_aura',
-              giftName: 'Super Form Aura',
-              coins: 50,
-              factionHint: simFaction,
-            });
-            break;
-          case 'large-beam':
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: `sim-ult-${simFaction}`,
-              username: simFaction === 'blue' ? 'Đại Gia Xanh' : 'Đại Gia Đỏ',
-              giftId: 'energy_beam',
-              giftName: 'Tia Năng Lượng',
-              coins: 300,
-              factionHint: simFaction,
-              variantHint: 'energy_beam',
-            });
-            break;
-          case 'large-meteor':
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: `sim-ult-${simFaction}`,
-              username: simFaction === 'blue' ? 'Đại Gia Xanh' : 'Đại Gia Đỏ',
-              giftId: 'meteor',
-              giftName: 'Thiên Thạch',
-              coins: 500,
-              factionHint: simFaction,
-              variantHint: 'meteor',
-            });
-            break;
-          case 'beam-clash':
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: 'sim-clash-blue',
-              username: 'Đại Gia Xanh',
-              giftId: 'energy_beam',
-              giftName: 'Tia Năng Lượng',
-              coins: 300,
-              factionHint: 'blue',
-              variantHint: 'energy_beam',
-            });
-            enqueueTikTokEvent({
-              type: 'gift',
-              userId: 'sim-clash-red',
-              username: 'Đại Gia Đỏ',
-              giftId: 'energy_beam',
-              giftName: 'Tia Năng Lượng',
-              coins: 300,
-              factionHint: 'red',
-              variantHint: 'energy_beam',
-            });
-            break;
-          case 'toggle-mute':
-            sfx.setMuted(!sfx.isMuted());
-            if (muteBtn) {
-              const muted = sfx.isMuted();
-              muteBtn.textContent = muted ? 'Âm thanh: Tắt' : 'Âm thanh: Bật';
-              muteBtn.setAttribute('aria-pressed', String(muted));
-            }
-            break;
-        }
-      });
-    }
+    bindSimulatorControls(liveRoot, {
+      onEvent: enqueueTikTokEvent,
+      onUnlockAudio: () => sfx.unlock(),
+      onToggleMute: () => {
+        sfx.setMuted(!sfx.isMuted());
+        return sfx.isMuted();
+      },
+    });
   }
 
   function runFrame(): void {
@@ -496,6 +360,7 @@ export async function startLiveMode(): Promise<void> {
       resetMatchSkills(skills);
       resetRoundHypeState(hype);
       juice.reset();
+      weaponRenderer.reset();
       vfx.reset();
       previous = snapshot(game);
     }
@@ -814,6 +679,9 @@ export async function startLiveMode(): Promise<void> {
       {
         engine: vfx,
         juice,
+        skins: currentSkins,
+        weaponRenderer,
+        weapons: currentWeapons,
         koImpactActive: hype.koImpactFrames > 0,
         superForms: [skills.superForms[0].active, skills.superForms[1].active],
         speedBuffs: [skills.speedBuffs[0].active, skills.speedBuffs[1].active],

@@ -1,9 +1,14 @@
 import type { StageId } from '../render/stages';
 import type { TikTokLiveEvent } from './interactions';
+import type { SkinId } from './skins';
+import type { WeaponId } from './weapons';
 
 export type AdminCommand =
   | { type: 'set_stage'; stage: StageId }
   | { type: 'next_stage' }
+  | { type: 'set_skin'; faction: 'blue' | 'red'; skin: SkinId }
+  | { type: 'set_weapon'; faction: 'blue' | 'red'; weapon: WeaponId }
+  | { type: 'next_weapons' }
   | { type: 'reset_match' }
   | { type: 'toggle_mute' }
   | { type: 'set_auto_climax'; enabled: boolean };

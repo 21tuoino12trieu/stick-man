@@ -292,6 +292,20 @@
               <button data-cmd="toggle_mute">Bật / Tắt Âm Thanh</button>
               <button id="btn-toggle-climax" data-cmd="toggle_auto_climax">Auto-Climax: Bật</button>
             </div>
+            <div class="row">
+              <button class="gold" data-skin="goku">Nhân vật: Goku (Áo Cam)</button>
+              <button class="primary" data-skin="vegeta">Vegeta (Giáp Chiến)</button>
+              <button data-skin="broly">Broly (Cuồng Nộ)</button>
+              <button class="purple" data-skin="ultra">Ultra Instinct (Bạc)</button>
+            </div>
+            <div class="row">
+              <button data-weapon="none">Vũ khí: Tay không (DBZ)</button>
+              <button data-weapon="katana">Katana</button>
+              <button data-weapon="greatsword">Đại Kiếm</button>
+              <button data-weapon="spear">Thương</button>
+              <button data-weapon="dual_blades">Song Đao</button>
+              <button class="gold" data-cmd="next_weapons">Xoay Vũ Khí</button>
+            </div>
           </section>
 
           <!-- Giả lập tương tác -->
@@ -446,6 +460,22 @@
           }
           await postJson('/api/command', {
             command: { type, ...(btn.dataset.stage ? { stage: btn.dataset.stage } : {}) },
+          });
+        };
+      }
+
+      for (const btn of document.querySelectorAll('[data-skin]')) {
+        btn.onclick = async () => {
+          await postJson('/api/command', {
+            command: { type: 'set_skin', faction: selectedFaction, skin: btn.dataset.skin },
+          });
+        };
+      }
+
+      for (const btn of document.querySelectorAll('[data-weapon]')) {
+        btn.onclick = async () => {
+          await postJson('/api/command', {
+            command: { type: 'set_weapon', faction: selectedFaction, weapon: btn.dataset.weapon },
           });
         };
       }

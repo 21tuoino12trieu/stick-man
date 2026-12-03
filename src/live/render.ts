@@ -26,7 +26,9 @@ import {
 import type { GameState } from '../simulation/types';
 import { LIVE_ARENA_HEIGHT, LIVE_ARENA_WIDTH, type DynamicCameraState } from './camera';
 import type { LiveCombatJuice } from './juice';
+import { renderDragonBallSkin, type SkinId } from './skins';
 import type { LiveVfxEngine, VfxCinematicView, VfxFighterSnapshot } from './vfx';
+import type { LiveWeaponRenderer, WeaponId } from './weapons';
 
 const EDGE_FADE_WIDTH = 18;
 const ground = STAGE_VIEW.ground;
@@ -34,6 +36,9 @@ const ground = STAGE_VIEW.ground;
 export interface LiveVfxRenderParams {
   engine: LiveVfxEngine;
   juice?: LiveCombatJuice;
+  skins?: [SkinId, SkinId];
+  weaponRenderer?: LiveWeaponRenderer;
+  weapons?: [WeaponId, WeaponId];
   koImpactActive?: boolean;
   superForms: [boolean, boolean];
   speedBuffs: [boolean, boolean];
@@ -215,6 +220,29 @@ export function renderLive(
 
       if (vfx.juice) {
         vfx.juice.renderFighterScarf(ctx, fighterId, x, y, pose, facing, color, isSuper);
+      }
+      if (vfx.skins) {
+        renderDragonBallSkin(ctx, vfx.skins[fighterId], x, y, pose, facing, isSuper);
+      } else if (vfx.weaponRenderer) {
+        vfx.weaponRenderer.renderAnimeCharacterStyle(ctx, x, y, pose, facing, color, isSuper);
+      }
+      if (vfx.weaponRenderer) {
+        const equipped = vfx.weapons?.[fighterId] ?? 'none';
+        vfx.weaponRenderer.renderWeapon(
+          ctx,
+          fighterId,
+          equipped,
+          x,
+          y,
+          pose,
+          facing,
+          color,
+          isAttacking,
+          isSuper,
+          frozen,
+        );
+      }
+      if (vfx.juice) {
         vfx.juice.renderFighterFlair(ctx, x, y, pose, facing, color, isAttacking, isSuper);
       }
 
