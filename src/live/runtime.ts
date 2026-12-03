@@ -5,8 +5,9 @@ import { neutralInput, type RawInput } from '../input/types';
 import { FixedLoop } from '../platform/loop';
 import { readPalette } from '../platform/theme';
 import { HitFeedback } from '../render/feedback';
-import { STAGE_IDS, STAGE_VIEW, type StageId } from '../render/stages';
+import { STAGE_IDS, STAGE_VIEW, isStageId, type StageId } from '../render/stages';
 import { createGame, snapshot, step } from '../simulation/state';
+import { connectLiveBridge, resolveBridgeUrl } from './bridge';
 import { createDynamicCamera, stepDynamicCamera, triggerCameraShake } from './camera';
 import {
   createInteractionStore,
@@ -177,7 +178,40 @@ export async function startLiveMode(): Promise<void> {
   const vfx = new LiveVfxEngine();
   const sfx = new LiveSfxEngine();
   const pendingInteractions: InteractionAction[] = [];
+  let autoClimaxEnabled = !testMode;
+  let adminResetPending = false;
   const loop = new FixedLoop(rules.hz, { pauseOnSuspend: false });
+
+  const bridgeUrl = resolveBridgeUrl(window.location.search, window.location);
+  if (bridgeUrl) {
+    connectLiveBridge(bridgeUrl, {
+      onEvent: event => {
+        sfx.unlock();
+        enqueueTikTokEvent(event);
+      },
+      onCommand: command => {
+        switch (command.type) {
+          case 'set_stage':
+            if (isStageId(command.stage)) {
+              currentStage = command.stage;
+            }
+            break;
+          case 'next_stage':
+            currentStage = STAGE_IDS[(STAGE_IDS.indexOf(currentStage) + 1) % STAGE_IDS.length];
+            break;
+          case 'reset_match':
+            adminResetPending = true;
+            break;
+          case 'toggle_mute':
+            sfx.setMuted(!sfx.isMuted());
+            break;
+          case 'set_auto_climax':
+            autoClimaxEnabled = Boolean(command.enabled);
+            break;
+        }
+      },
+    });
+  }
 
   function enqueueInteraction(action: InteractionAction): void {
     if (pendingInteractions.length >= MAX_PENDING_INTERACTIONS) {
@@ -429,7 +463,7 @@ export async function startLiveMode(): Promise<void> {
         dispatchInteraction(skills, action, game);
       }
       if (queued.length === 0 && stepSim) {
-        const autoActions = stepAutoClimax(hype, game, skills, !testMode);
+        const autoActions = stepAutoClimax(hype, game, skills, autoClimaxEnabled);
         for (const autoAction of autoActions) {
           dispatchInteraction(skills, autoAction, game);
         }
@@ -449,11 +483,15 @@ export async function startLiveMode(): Promise<void> {
     }
 
     const outcome = stepLiveMatchState(matchState, game, previous);
-    if (outcome.resetRequested) {
+    if (outcome.resetRequested || adminResetPending) {
+      const wasAdminReset = adminResetPending;
+      adminResetPending = false;
       step(game, [neutralInput(), neutralInput()], [{ type: 'reset' }]);
       resetCpus();
       feedback.reset(game);
-      currentStage = STAGE_IDS[(STAGE_IDS.indexOf(currentStage) + 1) % STAGE_IDS.length];
+      if (!wasAdminReset) {
+        currentStage = STAGE_IDS[(STAGE_IDS.indexOf(currentStage) + 1) % STAGE_IDS.length];
+      }
       camera = createDynamicCamera();
       resetMatchSkills(skills);
       resetRoundHypeState(hype);

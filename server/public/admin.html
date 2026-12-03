@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stickman Battle 2D — Bảng Điều Khiển TikTok LIVE</title>
+    <style>
+      :root {
+        --bg: #0b0f19;
+        --panel: #131a2a;
+        --panel-2: #1a2338;
+        --border: #26324d;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --blue: #38bdf8;
+        --red: #fb7185;
+        --gold: #facc15;
+        --green: #4ade80;
+        --purple: #c084fc;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        padding: 20px;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        display: grid;
+        gap: 16px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+      }
+      .subtitle {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      .dot.connected { background: var(--green); box-shadow: 0 0 10px var(--green); }
+      .dot.connecting { background: var(--gold); }
+      .dot.error { background: var(--red); }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.25fr 1fr;
+        gap: 16px;
+      }
+      @media (max-width: 860px) {
+        .grid { grid-template-columns: 1fr; }
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .card h2 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 800;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+      input[type="text"] {
+        flex: 1;
+        min-width: 180px;
+        padding: 11px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font-size: 15px;
+        outline: none;
+      }
+      input[type="text"]:focus {
+        border-color: var(--blue);
+      }
+      button {
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: transform 80ms ease, border-color 120ms ease, background 120ms ease;
+      }
+      button:hover { border-color: var(--blue); }
+      button:active { transform: scale(0.97); }
+      button.primary {
+        background: #2563eb;
+        border-color: #3b82f6;
+        color: #fff;
+      }
+      button.danger {
+        background: #9f1239;
+        border-color: #f43f5e;
+        color: #fff;
+      }
+      button.gold {
+        background: #854d0e;
+        border-color: var(--gold);
+        color: #fef9c3;
+      }
+      button.purple {
+        background: #581c87;
+        border-color: var(--purple);
+        color: #f3e8ff;
+      }
+      button.blue-active {
+        background: #0369a1;
+        border-color: var(--blue);
+        color: #fff;
+      }
+      button.red-active {
+        background: #be123c;
+        border-color: var(--red);
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .stat {
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+      .stat-val { font-size: 20px; font-weight: 800; margin-top: 2px; }
+      .error-box {
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: rgba(244, 63, 94, 0.14);
+        border: 1px solid rgba(244, 63, 94, 0.45);
+        color: #fecdd3;
+        font-size: 13px;
+        display: none;
+      }
+      .error-box.show { display: block; }
+      .copy-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 12px;
+        color: var(--blue);
+        word-break: break-all;
+      }
+      .sim-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      .log-list {
+        max-height: 410px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 13px;
+      }
+      .log-item {
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--panel-2);
+        border-left: 3px solid var(--muted);
+        display: flex;
+        gap: 8px;
+      }
+      .log-item.gift { border-left-color: var(--gold); }
+      .log-item.comment { border-left-color: var(--blue); }
+      .log-item.like { border-left-color: var(--red); }
+      .log-item.admin { border-left-color: var(--purple); }
+      .log-item.error { border-left-color: #ef4444; color: #fecaca; }
+      .log-item.system { border-left-color: var(--green); }
+      .log-time { color: var(--muted); font-family: monospace; flex-shrink: 0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>Stickman Battle 2D — Bảng Điều Khiển TikTok LIVE</h1>
+          <div class="subtitle">Quản lý kết nối kênh TikTok, điều khiển trận đấu & gửi thử tương tác trực tiếp sang màn hình LIVE</div>
+        </div>
+        <div class="status-pill">
+          <span class="dot" id="status-dot"></span>
+          <span id="status-text">Chưa kết nối</span>
+        </div>
+      </header>
+
+      <div class="grid">
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <!-- Kết nối TikTok LIVE -->
+          <section class="card">
+            <h2>1. Kết nối kênh TikTok LIVE</h2>
+            <div class="row">
+              <input id="username-input" type="text" placeholder="Nhập @username TikTok (vd: your_channel)" />
+              <button class="primary" id="btn-connect">Kết nối LIVE</button>
+              <button class="danger" id="btn-disconnect">Ngắt kết nối</button>
+            </div>
+            <div class="error-box" id="error-box"></div>
+            <div class="stats">
+              <div class="stat">
+                <div class="stat-label">Người xem LIVE</div>
+                <div class="stat-val" id="stat-viewers">0</div>
+              </div>
+              <div class="stat">
+                <div class="stat-label">Màn hình đang nối</div>
+                <div class="stat-val" id="stat-clients">0</div>
+              </div>
+              <div class="stat">
+                <div class="stat-label">Tổng sự kiện</div>
+                <div class="stat-val" id="stat-events">0</div>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Link dán thẳng vào <b>TikTok LIVE Studio (Thêm liên kết — 1080×1920)</b>:</div>
+              <div class="copy-bar">
+                <span id="studio-url">http://127.0.0.1.nip.io:3001/?mode=live</span>
+                <button id="btn-copy-studio">Copy</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Điều khiển trận đấu -->
+          <section class="card">
+            <h2>2. Điều khiển Trận đấu & Sân khấu</h2>
+            <div class="row">
+              <button data-cmd="set_stage" data-stage="dojo">Map: Dojo</button>
+              <button data-cmd="set_stage" data-stage="rooftop">Map: Rooftop</button>
+              <button data-cmd="set_stage" data-stage="shrine">Map: Shrine</button>
+              <button data-cmd="next_stage">Đổi Map Kế Tiếp</button>
+            </div>
+            <div class="row">
+              <button class="primary" data-cmd="reset_match">Reset Trận Mới</button>
+              <button data-cmd="toggle_mute">Bật / Tắt Âm Thanh</button>
+              <button id="btn-toggle-climax" data-cmd="toggle_auto_climax">Auto-Climax: Bật</button>
+            </div>
+          </section>
+
+          <!-- Giả lập tương tác -->
+          <section class="card">
+            <h2>
+              <span>3. Giả lập Quà & Kỹ năng (Gửi thẳng sang LIVE)</span>
+              <span class="row" style="gap:6px;">
+                <button id="btn-faction-blue" class="blue-active">Phe XANH</button>
+                <button id="btn-faction-red">Phe ĐỎ</button>
+              </span>
+            </h2>
+            <div class="sim-grid">
+              <button data-sim="comment">Bình luận chọn phe</button>
+              <button data-sim="like">Spam +20 Thả tim</button>
+              <button data-sim="combo">Quà nhỏ: Combo 7 đòn</button>
+              <button data-sim="lightning">Quà nhỏ: Sét đánh</button>
+              <button data-sim="heal">Quà nhỏ: Hồi máu</button>
+              <button class="gold" data-sim="super">Quà vừa: Biến hình 15s</button>
+              <button class="purple" data-sim="beam">Quà lớn: Chưởng năng lượng</button>
+              <button class="purple" data-sim="meteor">Quà lớn: Thiên thạch</button>
+            </div>
+            <button class="danger" data-sim="clash" style="width:100%;padding:12px;">
+              ⚡ KÍCH HOẠT ĐỌ CHƯỞNG (BEAM CLASH) 2 PHE ⚡
+            </button>
+          </section>
+        </div>
+
+        <!-- Nhật ký sự kiện trực tiếp -->
+        <section class="card">
+          <h2>Nhật ký sự kiện trực tiếp</h2>
+          <div class="log-list" id="log-list">
+            <div class="log-item system">
+              <span class="log-time">--:--:--</span>
+              <span>Sẵn sàng kết nối TikTok LIVE hoặc bấm nút giả lập bên trái.</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      const port = window.location.port || '3001';
+      const studioUrl = `http://127.0.0.1.nip.io:${port}/?mode=live`;
+      document.getElementById('studio-url').textContent = studioUrl;
+
+      let selectedFaction = 'blue';
+      let autoClimaxEnabled = true;
+
+      const statusDot = document.getElementById('status-dot');
+      const statusText = document.getElementById('status-text');
+      const errorBox = document.getElementById('error-box');
+      const statViewers = document.getElementById('stat-viewers');
+      const statClients = document.getElementById('stat-clients');
+      const statEvents = document.getElementById('stat-events');
+      const logList = document.getElementById('log-list');
+      const usernameInput = document.getElementById('username-input');
+      const btnBlue = document.getElementById('btn-faction-blue');
+      const btnRed = document.getElementById('btn-faction-red');
+      const btnClimax = document.getElementById('btn-toggle-climax');
+
+      function setFaction(f) {
+        selectedFaction = f;
+        btnBlue.className = f === 'blue' ? 'blue-active' : '';
+        btnRed.className = f === 'red' ? 'red-active' : '';
+      }
+      btnBlue.onclick = () => setFaction('blue');
+      btnRed.onclick = () => setFaction('red');
+
+      document.getElementById('btn-copy-studio').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(studioUrl);
+          const btn = document.getElementById('btn-copy-studio');
+          btn.textContent = 'Đã copy!';
+          setTimeout(() => (btn.textContent = 'Copy'), 1500);
+        } catch {}
+      };
+
+      function renderStatus(s) {
+        statusDot.className = 'dot ' + (s.status || '');
+        const labels = {
+          disconnected: 'Chưa kết nối',
+          connecting: `Đang kết nối @${s.username}...`,
+          connected: `Đang LIVE: @${s.username}`,
+          error: 'Lỗi kết nối',
+        };
+        statusText.textContent = labels[s.status] || s.status;
+        statViewers.textContent = String(s.viewerCount ?? 0);
+        statClients.textContent = String(s.connectedClients ?? 0);
+        statEvents.textContent = String(s.totalEvents ?? 0);
+        if (s.username && !usernameInput.value) usernameInput.value = s.username;
+
+        if (s.lastError) {
+          errorBox.textContent = s.lastError;
+          errorBox.classList.add('show');
+        } else {
+          errorBox.classList.remove('show');
+        }
+
+        if (Array.isArray(s.recentLogs) && s.recentLogs.length > 0 && logList.children.length <= 1) {
+          logList.innerHTML = '';
+          for (const entry of s.recentLogs) appendLog(entry, false);
+        }
+      }
+
+      function appendLog(entry, prepend = true) {
+        const div = document.createElement('div');
+        div.className = 'log-item ' + (entry.kind || 'system');
+        div.innerHTML = `<span class="log-time">${entry.time || ''}</span><span></span>`;
+        div.children[1].textContent = entry.summary || '';
+        if (prepend) {
+          logList.prepend(div);
+        } else {
+          logList.appendChild(div);
+        }
+        while (logList.children.length > 50) {
+          logList.removeChild(logList.lastChild);
+        }
+      }
+
+      async function postJson(url, body) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        return res.json();
+      }
+
+      document.getElementById('btn-connect').onclick = async () => {
+        const username = usernameInput.value.trim();
+        if (!username) return;
+        errorBox.classList.remove('show');
+        const data = await postJson('/api/connect', { username });
+        if (data.status) renderStatus(data.status);
+      };
+
+      document.getElementById('btn-disconnect').onclick = async () => {
+        const data = await postJson('/api/disconnect', {});
+        if (data.status) renderStatus(data.status);
+      };
+
+      for (const btn of document.querySelectorAll('[data-cmd]')) {
+        btn.onclick = async () => {
+          const type = btn.dataset.cmd;
+          if (type === 'toggle_auto_climax') {
+            autoClimaxEnabled = !autoClimaxEnabled;
+            btnClimax.textContent = `Auto-Climax: ${autoClimaxEnabled ? 'Bật' : 'Tắt'}`;
+            await postJson('/api/command', {
+              command: { type: 'set_auto_climax', enabled: autoClimaxEnabled },
+            });
+            return;
+          }
+          await postJson('/api/command', {
+            command: { type, ...(btn.dataset.stage ? { stage: btn.dataset.stage } : {}) },
+          });
+        };
+      }
+
+      for (const btn of document.querySelectorAll('[data-sim]')) {
+        btn.onclick = async () => {
+          const kind = btn.dataset.sim;
+          const f = selectedFaction;
+          const name = f === 'blue' ? 'Khán giả Xanh' : 'Khán giả Đỏ';
+          let events = [];
+
+          if (kind === 'comment') {
+            events = [{ type: 'comment', userId: `admin-${f}`, username: name, text: f === 'red' ? '1' : '2' }];
+          } else if (kind === 'like') {
+            events = [{ type: 'like', userId: `admin-like-${f}`, username: name, count: 20, factionHint: f }];
+          } else if (kind === 'combo') {
+            events = [{ type: 'gift', userId: `admin-g-${f}`, username: name, giftId: 'rose', giftName: 'Hoa hồng', coins: 5, factionHint: f, variantHint: 'revenge_combo' }];
+          } else if (kind === 'lightning') {
+            events = [{ type: 'gift', userId: `admin-g-${f}`, username: name, giftId: 'lightning', giftName: 'Sét đánh', coins: 5, factionHint: f, variantHint: 'lightning' }];
+          } else if (kind === 'heal') {
+            events = [{ type: 'gift', userId: `admin-g-${f}`, username: name, giftId: 'heal', giftName: 'Hồi máu', coins: 5, factionHint: f, variantHint: 'heal' }];
+          } else if (kind === 'super') {
+            events = [{ type: 'gift', userId: `admin-s-${f}`, username: `VIP ${name}`, giftId: 'aura', giftName: 'Siêu Cấp Aura', coins: 50, factionHint: f }];
+          } else if (kind === 'beam') {
+            events = [{ type: 'gift', userId: `admin-u-${f}`, username: `Đại Gia ${f === 'blue' ? 'Xanh' : 'Đỏ'}`, giftId: 'beam', giftName: 'Tia Năng Lượng', coins: 300, factionHint: f, variantHint: 'energy_beam' }];
+          } else if (kind === 'meteor') {
+            events = [{ type: 'gift', userId: `admin-u-${f}`, username: `Đại Gia ${f === 'blue' ? 'Xanh' : 'Đỏ'}`, giftId: 'meteor', giftName: 'Thiên Thạch', coins: 500, factionHint: f, variantHint: 'meteor' }];
+          } else if (kind === 'clash') {
+            events = [
+              { type: 'gift', userId: 'admin-clash-blue', username: 'Đại Gia Xanh', giftId: 'beam', giftName: 'Tia Năng Lượng', coins: 300, factionHint: 'blue', variantHint: 'energy_beam' },
+              { type: 'gift', userId: 'admin-clash-red', username: 'Đại Gia Đỏ', giftId: 'beam', giftName: 'Tia Năng Lượng', coins: 300, factionHint: 'red', variantHint: 'energy_beam' },
+            ];
+          }
+
+          await postJson('/api/simulate', { events });
+        };
+      }
+
+      function connectWs() {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+        ws.onmessage = ev => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'bridge_status' && msg.status) renderStatus(msg.status);
+            if (msg.type === 'log' && msg.entry) appendLog(msg.entry, true);
+          } catch {}
+        };
+        ws.onclose = () => setTimeout(connectWs, 2000);
+      }
+
+      fetch('/api/status').then(r => r.json()).then(renderStatus).catch(() => {});
+      connectWs();
+    </script>
+  </body>
+</html>
